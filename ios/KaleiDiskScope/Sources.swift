@@ -40,6 +40,20 @@ struct Entry: Identifiable {
   }
 }
 
+extension Array where Element == Entry {
+  // Unknown sizes and empty files have no meaningful area in a proportional chart.
+  var measured: [Entry] { filter { $0.size > 0 } }
+  var measuredTotal: Int64? {
+    var sum: Int64 = 0
+    for entry in self where entry.size > 0 {
+      let result = sum.addingReportingOverflow(entry.size)
+      guard !result.overflow else { return nil }
+      sum = result.partialValue
+    }
+    return sum
+  }
+}
+
 struct Stamp: Equatable {
   let device: UInt64, number: UInt64, modified: Date, size: Int64
   init?(_ url: URL) {
@@ -90,6 +104,10 @@ enum Library {
           info.isHidden == true || url.lastPathComponent.hasPrefix(".")
           || hiddenParents.contains(url.deletingLastPathComponent().path)
         if info.isDirectory == true {
+          if [".trash", ".trashes", "$recycle.bin"].contains(url.lastPathComponent.lowercased()) {
+            walker.skipDescendants()
+            continue
+          }
           if hidden { hiddenParents.insert(url.path) }
           continue
         }

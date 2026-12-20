@@ -231,7 +231,8 @@ struct Home: View {
     ) { page = 0 }
   }
   private var tally: String {
-    let bytes = model.queued.reduce(Int64(0)) { $0 + max(0, $1.size) }
+    let selected = model.queued
+    guard !selected.measured.isEmpty, let bytes = selected.measuredTotal else { return "Unknown" }
     return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
   }
   private func stage(_ rows: [Entry], selected: Entry?) -> some View {
@@ -239,10 +240,16 @@ struct Home: View {
       Picker("View", selection: $mode) {
         ForEach(modes.indices, id: \.self) { i in Text(modes[i]).tag(i) }
       }.pickerStyle(.segmented).padding(.horizontal, 18)
-      Chart(entries: rows, mode: mode, selection: selected?.id) { model.selected = $0.id }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityLabel(
-          "Disk usage in \(modes[mode]). Drag to rotate, pinch to zoom, double tap to reset.")
+      let measured = rows.measured
+      if measured.isEmpty {
+        Text(rows.isEmpty ? "No files to display" : "No measured sizes on this page")
+          .foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+      } else {
+        Chart(entries: measured, mode: mode, selection: selected?.id) { model.selected = $0.id }
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .accessibilityLabel(
+            "Disk usage in \(modes[mode]). Drag to rotate, pinch to zoom, double tap to reset.")
+      }
       if let selected {
         HStack {
           Button {

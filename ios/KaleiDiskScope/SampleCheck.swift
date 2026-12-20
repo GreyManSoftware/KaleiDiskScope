@@ -22,6 +22,13 @@
           entry.size == 1024, entry.eligible,
           case .file(let file, let base, let stamp) = entry.origin
         else { throw Issue("Unexpected scan metadata, count \(entries.count).") }
+        let unknown = Entry(
+          id: "unknown", name: "cloud.heic", source: "Photos", path: "Photos", size: -1, kind: 5,
+          hidden: false, eligible: false, origin: .example)
+        let mixed = [unknown, entry]
+        guard mixed.measured.count == 1, mixed.measured.first?.id == entry.id,
+          mixed.measuredTotal == 1024
+        else { throw Issue("Unknown size changed chart or tally") }
         try Data([1, 2]).write(to: url)
         let model = Explorer()
         model.items = entries
