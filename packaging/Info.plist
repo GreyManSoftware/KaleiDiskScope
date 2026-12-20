@@ -6,7 +6,7 @@
     <key>CFBundleName</key><string>KaleiDiskScope</string>
     <key>CFBundleIdentifier</key><string>com.greymansoftware.kaleidiskscope</string>
     <key>CFBundleVersion</key><string>1</string>
-    <key>CFBundleShortVersionString</key><string>0.1.0</string>
+    <key>CFBundleShortVersionString</key><string>0.2.0</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleIconFile</key><string>KaleiDiskScope</string>
     <key>NSHighResolutionCapable</key><true/>
@@ -14,6 +14,7 @@
     <key>NSDocumentsFolderUsageDescription</key><string>Include Documents files in disk usage results.</string>
     <key>NSDownloadsFolderUsageDescription</key><string>Include Downloads files in disk usage results.</string>
     <key>NSRemovableVolumesUsageDescription</key><string>Find large files on mounted removable drives.</string>
+    <key>NSLocalNetworkUsageDescription</key><string>Share selected disk results with your phone when you start pairing.</string>
     <key>NSNetworkVolumesUsageDescription</key><string>Scan the network drive you selected.</string>
 </dict>
 </plist>

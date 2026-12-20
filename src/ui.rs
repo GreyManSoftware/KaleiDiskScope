@@ -1,5 +1,5 @@
 use crate::{
-    scene::{Mark, Scene},
+    scene::{Mark, Scene, SceneView},
     *,
 };
 use iced::{
@@ -171,18 +171,10 @@ fn tool<'a>(name: &str, msg: Option<Msg>) -> El<'a> {
     .on_press_maybe(msg)
     .into()
 }
-impl Type {
-    fn color(self) -> Color {
-        match self {
-            Self::Video => color!(0x4bdfcd),
-            Self::Disk => color!(0x9996ff),
-            Self::Archive => color!(0xffac5f),
-            Self::Data => color!(0x63acff),
-            Self::Audio => color!(0xff86aa),
-            Self::Image => color!(0xcedf76),
-            _ => color!(0xabbad0),
-        }
-    }
+trait FileIcon {
+    fn icon<'a>(self) -> El<'a>;
+}
+impl FileIcon for Type {
     fn icon<'a>(self) -> El<'a> {
         icon(self.label(), self.color(), 19.)
     }
@@ -316,7 +308,21 @@ impl App {
             }
         }
         let head = row![
-            label("DISK USAGE", 13., INK).font(Font::MONOSPACE),
+            word(
+                if self.sharing.is_some() {
+                    "Sharing"
+                } else if !self.suggested.is_empty() {
+                    "Phone •"
+                } else {
+                    "Phone"
+                },
+                Msg::Panel(Panel::Companion),
+                if self.sharing.is_some() || !self.suggested.is_empty() {
+                    Style::On
+                } else {
+                    Style::Button
+                }
+            ),
             space::horizontal(),
             hint(caption).font(Font::MONOSPACE),
             tool("reset", Some(Msg::Reset)),
@@ -913,8 +919,55 @@ impl App {
         }
         c.into()
     }
+    fn companion_panel<'a>(&self) -> El<'a> {
+        let mut c = Column::new().spacing(14);
+        if let Some(s) = &self.sharing {
+            let seconds = s
+                .until
+                .saturating_duration_since(std::time::Instant::now())
+                .as_secs();
+            c=c.push(strong(format!("Sharing {} results   /   {}:{:02} remaining",s.rows.len(),seconds/60,seconds%60),18.))
+                .push(hint("On iPhone or iPad, open Connect to computer and scan this code. Keep the code private."))
+                .push(svg(s.qr.clone()).width(290).height(290))
+                .push(row![word("Stop sharing",Msg::EndShare,Style::Primary),word("Copy private code",Msg::CopyCode,Style::Button)].spacing(10));
+        } else if !self.suggested.is_empty() {
+            c=c.push(strong("Phone suggestions",18.))
+                .push(hint("Sharing has ended. Accept to merge these files into your cleanup queue for review."))
+                .push(row![word("Add to queue",Msg::Accept,Style::Primary),word("Discard",Msg::EndShare,Style::Button)].spacing(10));
+            for f in &self.suggested {
+                c = c.push(label(
+                    format!("{}    {}", bytes(f.size()), f.path().display()),
+                    14.,
+                    INK,
+                ));
+            }
+        } else {
+            c=c.push(strong(format!("Share the current {} results for 10 minutes",self.data.rows.len()),18.))
+                .push(label("Anyone with the code and a connection to this address can read the file names, full paths, sizes, types and hidden status below. They can suggest a cleanup once. Only you can remove files on this computer.",14.,INK))
+                .push(hint("Choose an address reachable from your phone over Wi-Fi or a private VPN."));
+            if !self.data.rows.is_empty() {
+                for &ip in &self.addresses {
+                    c = c.push(word(
+                        if ip.is_loopback() {
+                            "Local simulator (127.0.0.1)".into()
+                        } else {
+                            format!("Share via {ip}")
+                        },
+                        Msg::Share(ip),
+                        Style::Button,
+                    ));
+                }
+                c = c.push(line());
+                for f in &self.data.rows {
+                    c = c.push(hint(f.path().to_string_lossy()));
+                }
+            }
+        }
+        c.into()
+    }
     fn panel_view<'a>(&self) -> El<'a> {
         let (title, body) = match self.panel {
+            Panel::Companion => ("Connect a phone", self.companion_panel()),
             Panel::Drives => ("Mounted drives", self.drives_panel()),
             Panel::Review => ("Cleanup queue", self.review_panel()),
             Panel::Confirm => ("Confirm removal", self.review_panel()),

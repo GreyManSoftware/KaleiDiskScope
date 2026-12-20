@@ -9,7 +9,13 @@ A native Rust disk explorer for macOS, Windows and Linux. Find large files acros
 | ![Skyline with three drives](docs/skyline.png) | ![Orbit with a layer for each drive](docs/orbit.png) |
 | Compare file sizes by height across drives. | See each file's share of the displayed data on its drive. |
 
-Screenshots use the built-in sample dataset. This is an early desktop build. The graphics use Iced, wgpu and a custom WGSL shader.
+Screenshots use the built-in sample dataset. The desktop UI uses Iced. SwiftUI hosts the iPhone and iPad interface. All platforms share a Rust renderer built with wgpu and a custom WGSL shader.
+
+## iPhone and iPad
+
+Explore your permitted Photos library and folders selected in Files, or use **Phone** on the desktop to share a temporary snapshot over Wi-Fi or a private VPN. The phone can propose a cleanup. Desktop files can only be removed after review and confirmation on the computer. See [mobile setup and privacy](ios/README.md).
+
+<img src="docs/iphone.png" alt="Skyline on iPhone" height="430"> <img src="docs/ipad.png" alt="Prism on iPad" height="430">
 
 ## Try it
 
@@ -41,14 +47,14 @@ On macOS, `bash packaging/macos.sh` builds `dist/KaleiDiskScope.app` and a zip a
 
 The estimate counts allocated bytes once per file identity when all hard links are queued. Snapshots, clones, compression, synced folders and drive-specific trash policies can change the result. Space may remain occupied until the bin is emptied. System locations, read-only volumes and network mounts have restrictions. The app checks file identity and metadata before requesting removal. Avoid using it on trees being modified by untrusted processes.
 
-The scan index and queue live in memory. Only the view preference is saved automatically. Empty files, symlinks, unsupported mount types and some platform metadata directories are skipped. Protected paths may require OS permission. Very large trees can use substantial RAM. No scan data is sent to a server.
+The scan index and queue live in memory. Only the view preference is saved automatically. Empty files, symlinks, unsupported mount types and some platform metadata directories are skipped. Protected paths may require OS permission. Very large trees can use substantial RAM. Scans stay on the device unless you explicitly share a snapshot with a phone. No cloud relay is used.
 
 ## Development
 
 ```sh
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test --locked
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace --locked
 ```
 
 The ignored desktop integration test moves a newly generated disposable file into the actual system Trash. Run it explicitly with `cargo test desktop_trash_disposable_file -- --ignored` on a desktop with a working Trash service.

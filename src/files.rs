@@ -1,7 +1,7 @@
 use crate::platform::{self, Info, Volume};
 use std::{
     collections::{HashMap, HashSet},
-    ffi::{OsStr, OsString},
+    ffi::OsString,
     fs,
     io::{self, Read},
     path::{Path, PathBuf},
@@ -9,67 +9,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum Type {
-    #[default]
-    All,
-    Video,
-    Disk,
-    Archive,
-    Data,
-    Audio,
-    Image,
-    Other,
-}
-impl Type {
-    pub const TYPES: [Self; 7] = [
-        Self::Video,
-        Self::Disk,
-        Self::Archive,
-        Self::Data,
-        Self::Audio,
-        Self::Image,
-        Self::Other,
-    ];
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::All => "All types",
-            Self::Video => "Video",
-            Self::Disk => "Disk image",
-            Self::Archive => "Archive",
-            Self::Data => "Data",
-            Self::Audio => "Audio",
-            Self::Image => "Image",
-            Self::Other => "Other",
-        }
-    }
-    pub fn classify(path: &Path) -> Self {
-        let ext = path
-            .extension()
-            .and_then(OsStr::to_str)
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        match ext.as_str() {
-            "vhd" | "vhdx" | "iso" | "img" | "dmg" | "vmdk" | "vdi" | "qcow" | "qcow2"
-            | "sparseimage" | "rawdisk" => Self::Disk,
-            "zip" | "rar" | "7z" | "tar" | "gz" | "tgz" | "zst" | "bz2" | "xz" | "cab" | "pkg"
-            | "jar" | "war" | "deb" | "rpm" => Self::Archive,
-            "db" | "sqlite" | "sqlite3" | "bak" | "sql" | "bin" | "safetensors" | "gguf" | "pt"
-            | "cache" | "parquet" | "csv" | "log" | "dat" | "json" | "pkl" => Self::Data,
-            "mxf" | "webm" | "mkv" | "mov" | "mp4" | "m4v" | "avi" | "mts" | "wmv" | "mpg"
-            | "mpeg" | "flv" | "ts" => Self::Video,
-            "aiff" | "aif" | "ogg" | "wav" | "mp3" | "m4a" | "aac" | "flac" | "opus" => Self::Audio,
-            "dng" | "cr2" | "nef" | "heic" | "jpg" | "jpeg" | "png" | "gif" | "svg" | "tiff"
-            | "bmp" | "psd" | "webp" | "avif" => Self::Image,
-            _ => Self::Other,
-        }
-    }
-}
-impl std::fmt::Display for Type {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.label())
-    }
-}
+pub use kalei_core::Type;
 #[derive(Clone, Debug)]
 pub struct File {
     pub parent: Arc<Path>,

@@ -1,4 +1,5 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+mod companion;
 mod files;
 mod gpu;
 mod icon;
@@ -30,9 +31,14 @@ enum Panel {
     Confirm,
     Filters,
     Details,
+    Companion,
 }
 #[derive(Debug, Clone)]
 enum Msg {
+    Share(std::net::Ipv4Addr),
+    EndShare,
+    CopyCode,
+    Accept,
     Tick,
     Interrupted,
     View(Mode),
@@ -72,6 +78,9 @@ enum Msg {
     Shot(window::Screenshot),
 }
 struct App {
+    sharing: Option<companion::Session>,
+    suggested: Vec<File>,
+    addresses: Vec<std::net::Ipv4Addr>,
     volumes: Vec<Volume>,
     engine: Option<Engine>,
     data: Snapshot,
@@ -94,33 +103,7 @@ struct App {
     list: bool,
     capture: Option<String>,
 }
-fn bytes(n: u64) -> String {
-    let mut n = n as f64;
-    for unit in ["B", "KB", "MB", "GB", "TB", "PB"] {
-        if n < 1000. {
-            return if unit == "B" {
-                format!("{n:.0} B")
-            } else {
-                format!("{n:.1} {unit}")
-            };
-        }
-        n /= 1000.;
-    }
-    format!("{n:.1} EB")
-}
-fn short(s: &str, limit: usize) -> String {
-    if s.chars().count() <= limit {
-        s.to_owned()
-    } else {
-        let ell = limit.saturating_sub(1);
-        let tail = ell.min(8).min(ell / 2);
-        format!(
-            "{}…{}",
-            s.chars().take(ell - tail).collect::<String>(),
-            s.chars().skip(s.chars().count() - tail).collect::<String>()
-        )
-    }
-}
+use kalei_core::{bytes, short};
 fn save(s: window::Screenshot, path: &str) {
     let mut encoder = png::Encoder::new(
         std::fs::File::create(path).unwrap(),
@@ -301,6 +284,9 @@ impl App {
             (vols, Snapshot::default())
         };
         let mut app = Self {
+            sharing: None,
+            suggested: vec![],
+            addresses: vec![],
             volumes,
             engine: None,
             data,
@@ -360,6 +346,8 @@ impl App {
         }
     }
     fn restart(&mut self) {
+        self.sharing = None;
+        self.suggested.clear();
         self.filter.drive = None;
         self.filter.chunk = 0;
         self.filter.folder = None;
@@ -473,7 +461,57 @@ impl App {
             self.note.clear()
         }
         match m {
+            Msg::Share(ip)
+                if self.panel == Panel::Companion
+                    && self.sharing.is_none()
+                    && self.suggested.is_empty() =>
+            {
+                match companion::Session::start(self, ip) {
+                    Ok(s) => self.sharing = Some(s),
+                    Err(e) => self.note = e.to_string(),
+                }
+            }
+            Msg::Share(_) => {}
+            Msg::CopyCode => {
+                if let Some(s) = &self.sharing {
+                    self.note = "Private code copied. Clear your clipboard after pairing.".into();
+                    return iced::clipboard::write(s.code.clone());
+                }
+            }
+            Msg::EndShare => {
+                self.sharing = None;
+                self.suggested.clear();
+            }
+            Msg::Accept => {
+                let before = self.queue.len();
+                for f in std::mem::take(&mut self.suggested) {
+                    if self.locked(&f).is_none() && !self.queue.iter().any(|a| a.same(&f)) {
+                        self.queue.push(f)
+                    }
+                }
+                self.note = format!(
+                    "Added {} suggestions. Check the entire queue before removing files.",
+                    self.queue.len() - before
+                );
+                self.panel = Panel::Review;
+            }
             Msg::Tick => {
+                if let Some(s) = &self.sharing {
+                    if let Ok(ids) = s.incoming.try_recv() {
+                        self.suggested = s
+                            .rows
+                            .iter()
+                            .enumerate()
+                            .filter(|(i, _)| ids.contains(i))
+                            .map(|(_, f)| f.clone())
+                            .collect();
+                        self.sharing = None;
+                        self.note = "Phone suggestions ready. Open Phone to review.".into();
+                    } else if std::time::Instant::now() >= s.until {
+                        self.sharing = None;
+                        self.note = "Sharing expired".into()
+                    }
+                }
                 if let Some(s) = self.engine.as_ref().and_then(Engine::poll) {
                     self.apply(s)
                 }
@@ -521,7 +559,12 @@ impl App {
                 }
             }
             Msg::Page(d) => self.page(d),
-            Msg::Panel(p) => self.panel = p,
+            Msg::Panel(p) => {
+                if p == Panel::Companion {
+                    self.addresses = companion::addresses();
+                }
+                self.panel = p
+            }
             Msg::Drive(n) => {
                 self.filter.drive = n;
                 self.filter.folder = None;
@@ -759,7 +802,7 @@ impl App {
             }
             _ => None,
         })];
-        if self.waiting || self.scanning() {
+        if self.sharing.is_some() || self.waiting || self.scanning() {
             subs.push(iced::time::every(Duration::from_millis(130)).map(|_| Msg::Tick))
         }
         if !self.demo && !self.custom {

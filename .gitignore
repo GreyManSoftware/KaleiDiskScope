@@ -1,3 +1,8 @@
 /target/
 .DS_Store
 /dist/
+/ios/Local.xcconfig
+**/xcuserdata/
+**/DerivedData/
+*.mobileprovision
+*.p12

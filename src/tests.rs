@@ -239,3 +239,50 @@ fn paged_results_follow_filters_and_stop_at_the_end() {
             .all(|r| !first.rows.iter().any(|f| r.same(f)))
     );
 }
+
+#[test]
+fn phone_proposal_requires_explicit_review() {
+    let mut app = App::new_demo();
+    let initial = app.queue.len();
+    app.suggested = vec![
+        app.data.rows[0].clone(),
+        app.data.rows[0].clone(),
+        app.queue[0].clone(),
+    ];
+    let _ = app.update(Msg::Panel(Panel::Companion));
+    assert_eq!(app.queue.len(), initial);
+    let _ = app.update(Msg::Accept);
+    assert_eq!(app.queue.len(), initial + 1);
+    assert_eq!(app.panel, Panel::Review);
+    assert!(!app.busy);
+}
+
+#[test]
+#[ignore = "Requires a running iOS simulator with the Debug app installed"]
+fn simulator_round_trip() {
+    let mut app = App::new_demo();
+    app.panel = Panel::Companion;
+    let _ = app.update(Msg::Share(std::net::Ipv4Addr::LOCALHOST));
+    let code = &app.sharing.as_ref().unwrap().code;
+    let status = std::process::Command::new("xcrun")
+        .args([
+            "simctl",
+            "launch",
+            "--terminate-running-process",
+            &std::env::var("KDS_SIM").unwrap(),
+            "com.greymansoftware.kaleidiskscope",
+            "--test-pair",
+            code,
+        ])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let end = Instant::now() + Duration::from_secs(30);
+    while app.sharing.is_some() && Instant::now() < end {
+        thread::sleep(Duration::from_millis(100));
+        let _ = app.update(Msg::Tick);
+    }
+    assert_eq!(app.suggested.len(), 1);
+    assert!(app.suggested[0].same(&app.data.rows[0]));
+    assert_eq!(app.queue.len(), 2);
+}
