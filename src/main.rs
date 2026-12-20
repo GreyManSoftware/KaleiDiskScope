@@ -43,6 +43,9 @@ enum Msg {
     Panel(Panel),
     Drive(Option<usize>),
     Refresh,
+    PollMounts,
+    Detected(Vec<Volume>),
+    Shift(bool),
     Volumes(Vec<Volume>),
     Scan(usize),
     Pause(usize),
@@ -82,6 +85,8 @@ struct App {
     queue: Vec<File>,
     failures: HashMap<PathBuf, String>,
     busy: bool,
+    shift: bool,
+    polling: bool,
     note: String,
     demo: bool,
     custom: bool,
@@ -309,6 +314,8 @@ impl App {
             queue: vec![],
             failures: HashMap::new(),
             busy: false,
+            shift: false,
+            polling: false,
             note: String::new(),
             demo: demo_mode,
             custom,
@@ -323,6 +330,34 @@ impl App {
             app.restart()
         }
         app
+    }
+    // Keep drive slots stable. A detached drive can still have files in the queue.
+    fn sync_mounts(&mut self, mut now: Vec<Volume>) {
+        if now.is_empty() {
+            return;
+        }
+        let mut changed = false;
+        for v in &mut self.volumes {
+            if let Some(i) = now.iter().position(|n| n.root == v.root) {
+                let new = now.remove(i);
+                changed |= new.kind != v.kind || new.fs != v.fs || new.aliases != v.aliases;
+                *v = new;
+            } else if v.kind != Kind::Offline {
+                v.kind = Kind::Offline;
+                v.free = 0;
+                v.total = 0;
+                changed = true;
+            }
+        }
+        changed |= !now.is_empty();
+        self.volumes.extend(now);
+        if changed {
+            self.data
+                .progress
+                .resize(self.volumes.len(), scan::Progress::default());
+            self.send(Request::Mounts(self.volumes.clone()));
+            self.note = "Mounted drives changed. Open All drives to check scan status.".into();
+        }
     }
     fn restart(&mut self) {
         self.filter.drive = None;
@@ -405,6 +440,9 @@ impl App {
         }
     }
     fn locked(&self, f: &File) -> Option<&'static str> {
+        if self.volumes[f.drive].kind == Kind::Offline {
+            return Some("Drive offline");
+        }
         if self.volumes[f.drive].readonly {
             return Some("Read-only volume");
         }
@@ -414,12 +452,23 @@ impl App {
         f.protection()
     }
     fn update(&mut self, m: Msg) -> Task<Msg> {
+        if matches!(m, Msg::Interrupted | Msg::Detected(_) | Msg::Volumes(_)) {
+            self.polling = false;
+        }
         if self.busy && !matches!(m, Msg::Deleted(_) | Msg::Tick | Msg::Interrupted) {
             return Task::none();
         }
         if !matches!(
             m,
-            Msg::Tick | Msg::Camera(..) | Msg::Key(_) | Msg::Note(_) | Msg::Snapshot | Msg::Shot(_)
+            Msg::PollMounts
+                | Msg::Detected(_)
+                | Msg::Shift(_)
+                | Msg::Tick
+                | Msg::Camera(..)
+                | Msg::Key(_)
+                | Msg::Note(_)
+                | Msg::Snapshot
+                | Msg::Shot(_)
         ) {
             self.note.clear()
         }
@@ -448,7 +497,24 @@ impl App {
                 c.zoom = (c.zoom * z).clamp(0.60, 2.8)
             }
             Msg::Reset => self.cameras[self.mode as usize] = Camera::default(),
+            Msg::Shift(active) => self.shift = active,
             Msg::Pick(i) => {
+                if self.shift
+                    && i < self.data.rows.len()
+                    && let Some(anchor) = self
+                        .data
+                        .rows
+                        .iter()
+                        .position(|f| self.selected.as_ref().is_some_and(|s| s.same(f)))
+                {
+                    let before = self.queue.len();
+                    for f in &self.data.rows[anchor.min(i)..=anchor.max(i)] {
+                        if self.locked(f).is_none() && !self.queue.iter().any(|a| a.same(f)) {
+                            self.queue.push(f.clone())
+                        }
+                    }
+                    self.note = format!("Added {} files to the queue", self.queue.len() - before);
+                }
                 if let Some(f) = self.data.rows.get(i) {
                     self.page = i / PAGE;
                     self.selected = Some(f.clone())
@@ -462,30 +528,32 @@ impl App {
                 self.panel = Panel::Explore;
                 self.query()
             }
+            Msg::PollMounts => {
+                if !self.polling && !self.demo && !self.custom {
+                    self.polling = true;
+                    return background(inventory, Msg::Detected);
+                }
+            }
+            Msg::Detected(vols) => self.sync_mounts(vols),
             Msg::Refresh => {
                 if self.custom {
                     self.restart()
-                } else if !self.demo {
+                } else if !self.polling {
+                    self.polling = true;
                     return background(inventory, Msg::Volumes);
                 }
             }
             Msg::Volumes(vols) => {
-                let mapping: Option<Vec<_>> = self
-                    .queue
-                    .iter()
-                    .map(|f| {
-                        vols.iter()
-                            .position(|v| v.root == self.volumes[f.drive].root)
-                    })
-                    .collect();
-                let Some(mapping) = mapping else {
-                    self.note="A queued drive is offline. Remove its files from the queue before refreshing.".into();
-                    return Task::none();
-                };
-                for (f, new) in self.queue.iter_mut().zip(mapping) {
-                    f.drive = new
+                if self.demo {
+                    self.demo = false;
+                    self.queue.clear();
+                    self.search.clear();
+                    self.filter = Filter::default();
+                    self.panel = Panel::Explore;
+                    self.volumes = vols;
+                } else {
+                    self.sync_mounts(vols);
                 }
-                self.volumes = vols;
                 self.restart();
             }
             Msg::Scan(i) => self.send(Request::Start(i)),
@@ -678,6 +746,10 @@ impl App {
     }
     fn sub(&self) -> Subscription<Msg> {
         let mut subs = vec![iced::event::listen_with(|ev, status, _| match ev {
+            iced::Event::Keyboard(keyboard::Event::ModifiersChanged(mods)) => {
+                Some(Msg::Shift(mods.shift()))
+            }
+            iced::Event::Window(window::Event::Unfocused) => Some(Msg::Shift(false)),
             iced::Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. })
                 if status == iced::event::Status::Ignored
                     && !modifiers.command()
@@ -689,6 +761,9 @@ impl App {
         })];
         if self.waiting || self.scanning() {
             subs.push(iced::time::every(Duration::from_millis(130)).map(|_| Msg::Tick))
+        }
+        if !self.demo && !self.custom {
+            subs.push(iced::time::every(Duration::from_secs(15)).map(|_| Msg::PollMounts))
         }
         if self.capture.is_some() {
             subs.push(iced::time::every(Duration::from_millis(1200)).map(|_| Msg::Snapshot))

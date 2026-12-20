@@ -49,6 +49,7 @@ pub enum Request {
     Pause(usize),
     Stop(usize),
     Query(Filter),
+    Mounts(Vec<Volume>),
     Remove(Vec<PathBuf>),
     Quit,
 }
@@ -94,6 +95,7 @@ impl Engine {
                             }
                             return;
                         }
+                        Request::Mounts(vols) => index.sync_mounts(vols, &sender),
                         Request::Start(i) => index.start(i, sender.clone()),
                         Request::Stop(i) => {
                             let d = &mut index.drives[i];
@@ -102,6 +104,10 @@ impl Engine {
                         }
                         Request::Pause(i) => {
                             let d = &mut index.drives[i];
+                            if !matches!(d.status.state, State::Scanning | State::Paused) {
+                                dirty = true;
+                                continue;
+                            }
                             let pause = d.status.state == State::Scanning;
                             d.control.store(u8::from(pause), Relaxed);
                             d.status.state = if pause {
@@ -186,6 +192,7 @@ impl Index {
     fn new(vols: Vec<Volume>, filter: Filter) -> Self {
         let mut roots: HashSet<_> = vols
             .iter()
+            .filter(|v| v.kind != Kind::Offline)
             .flat_map(|v| std::iter::once(v.root.clone()).chain(v.aliases.clone()))
             .collect();
         if vols.iter().any(|v| v.fs == "Folder") {
@@ -210,9 +217,39 @@ impl Index {
             filter,
         }
     }
+    fn sync_mounts(&mut self, vols: Vec<Volume>, tx: &SyncSender<Batch>) {
+        self.bounds = Arc::new(
+            vols.iter()
+                .filter(|v| v.kind != Kind::Offline)
+                .flat_map(|v| std::iter::once(v.root.clone()).chain(v.aliases.clone()))
+                .collect(),
+        );
+        for (i, vol) in vols.into_iter().enumerate() {
+            if let Some(d) = self.drives.get_mut(i) {
+                if d.vol.kind == vol.kind && d.vol.fs == vol.fs && d.vol.aliases == vol.aliases {
+                    continue;
+                }
+                d.control.store(2, Relaxed);
+                self.order.retain(|(_, id, _)| *id != i);
+                d.files = vec![];
+                d.status = Progress::default();
+                d.vol = vol;
+            } else {
+                self.drives.push(Drive {
+                    vol,
+                    files: vec![],
+                    control: Arc::default(),
+                    status: Progress::default(),
+                });
+            }
+            if self.drives[i].vol.kind == Kind::Local {
+                self.start(i, tx.clone())
+            }
+        }
+    }
     fn start(&mut self, i: usize, tx: SyncSender<Batch>) {
         let d = &mut self.drives[i];
-        if d.vol.kind == Kind::Virtual {
+        if matches!(d.vol.kind, Kind::Virtual | Kind::Offline) {
             return;
         }
         d.control.store(2, Relaxed);
@@ -316,9 +353,7 @@ fn walk(
             last = format!("{} — {}", $p.display(), $e);
         }};
     }
-    let dev = fs::symlink_metadata(&root)
-        .and_then(|m| platform::info(&root, &m))
-        .map(|i| i.device);
+    let mut dev = None;
     let root_hidden = root
         .file_name()
         .is_some_and(|n| n.as_encoded_bytes().starts_with(b"."));
@@ -328,17 +363,23 @@ fn walk(
             return;
         }
         let metadata = match fs::symlink_metadata(&dir) {
-            Ok(m) if !platform::skip(&m) && m.is_dir() => m,
+            Ok(m) if platform::safe_directory(&dir, &m) && (dir == root || !platform::skip(&m)) => {
+                m
+            }
             Ok(_) => continue,
             Err(e) => {
                 fail!(dir, e);
                 continue;
             }
         };
-        if let Ok(d) = dev
-            && !platform::info(&dir, &metadata).is_ok_and(|i| i.device == d)
-        {
-            continue;
+        match platform::info(&dir, &metadata) {
+            Ok(info) if dev.is_none() => dev = Some(info.device),
+            Ok(info) if Some(info.device) != dev => continue,
+            Err(e) => {
+                fail!(dir, e);
+                continue;
+            }
+            _ => {}
         }
         let entries = match fs::read_dir(&dir) {
             Ok(v) => v,
@@ -398,7 +439,7 @@ fn walk(
                         continue;
                     }
                 };
-                if let Ok(d) = dev
+                if let Some(d) = dev
                     && info.device != d
                 {
                     continue;
@@ -415,4 +456,61 @@ fn walk(
         last,
         done: true,
     });
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "Allocates one million synthetic file records"]
+fn million_record_index() {
+    let mut index = Index::new(
+        vec![Volume {
+            fs: "synthetic".into(),
+            ..Volume::folder("test".into())
+        }],
+        Filter::default(),
+    );
+    let parent: Arc<Path> = Path::new("test").into();
+    for batch in 0..500 {
+        let files = (0..2000)
+            .map(|i| {
+                let n = batch * 2000 + i + 1;
+                File {
+                    parent: parent.clone(),
+                    name: format!("clip-{n}.mov").into(),
+                    drive: 0,
+                    info: platform::Info {
+                        device: 1,
+                        inode: n,
+                        links: 1,
+                        allocated: n * 4096,
+                    },
+                    logical: n * 4096,
+                    modified: None,
+                    hidden: n % 2 == 0,
+                    kind: crate::files::Type::Video,
+                }
+            })
+            .collect();
+        index.append(Batch {
+            drive: 0,
+            control: index.drives[0].control.clone(),
+            files,
+            errors: 0,
+            last: String::new(),
+            done: batch == 499,
+        });
+        if batch == 0 {
+            assert_eq!(index.snapshot().count, 2000);
+        }
+    }
+    let first = index.snapshot();
+    assert_eq!(first.count, 1_000_000);
+    assert_eq!(first.rows.len(), CHUNK);
+    assert_eq!(first.rows[0].size(), 4_096_000_000);
+    index.filter.hidden = true;
+    index.filter.query = "clip-1000000.mov".into();
+    index.rebuild();
+    let filtered = index.snapshot();
+    assert_eq!(filtered.count, 1);
+    assert_eq!(filtered.rows[0].info.inode, 1_000_000);
 }

@@ -22,7 +22,9 @@ pub enum Kind {
     Local,
     Remote,
     System,
+    #[cfg_attr(windows, allow(dead_code))]
     Virtual,
+    Offline,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Volume {
@@ -87,6 +89,19 @@ pub fn hidden(m: &fs::Metadata) -> bool {
 #[cfg(unix)]
 pub fn skip(m: &fs::Metadata) -> bool {
     m.is_symlink()
+}
+
+pub fn safe_directory(path: &Path, metadata: &fs::Metadata) -> bool {
+    if !metadata.is_dir() {
+        return false;
+    }
+    #[cfg(windows)]
+    if skip(metadata) {
+        return mounted_folder(path);
+    }
+    #[cfg(unix)]
+    let _ = path;
+    !skip(metadata)
 }
 
 pub fn reveal(path: &Path) -> Result<(), String> {

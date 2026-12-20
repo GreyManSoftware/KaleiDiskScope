@@ -59,6 +59,8 @@ pub fn mounts() -> Vec<Volume> {
             }
         }
         for mut paths in roots {
+            // Prefer the drive letter when a volume also has a folder mount.
+            paths.sort_by_key(|p| p.components().count());
             let mut v = Volume::folder(paths.remove(0));
             v.aliases = paths;
             let w = wide(&v.root);
@@ -102,10 +104,21 @@ pub fn hidden(m: &fs::Metadata) -> bool {
 pub fn skip(m: &fs::Metadata) -> bool {
     m.file_attributes() & (0x400 | 0x1000 | 0x40000 | 0x400000) != 0
 }
-pub fn info(p: &Path, _: &fs::Metadata) -> io::Result<Info> {
+pub fn mounted_folder(path: &Path) -> bool {
+    let mut point = path.to_path_buf();
+    point.push("");
+    let mut volume = [0; 128];
+    unsafe { GetVolumeNameForVolumeMountPointW(PCWSTR(wide(&point).as_ptr()), &mut volume).is_ok() }
+}
+pub fn info(p: &Path, m: &fs::Metadata) -> io::Result<Info> {
     let f = fs::OpenOptions::new()
         .access_mode(0x80)
-        .custom_flags(0x00200000 | 0x02000000)
+        // Follow a checked volume mount only at its own scan root.
+        .custom_flags(if m.is_dir() && skip(m) && mounted_folder(p) {
+            0x02000000
+        } else {
+            0x00200000 | 0x02000000
+        })
         .open(p)?;
     let mut attr = BY_HANDLE_FILE_INFORMATION::default();
     let mut standard = FILE_STANDARD_INFO::default();

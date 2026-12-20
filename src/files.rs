@@ -190,7 +190,7 @@ impl File {
         let p = self.path();
         for a in self.parent.ancestors() {
             let m = fs::symlink_metadata(a).map_err(|e| e.to_string())?;
-            if !m.is_dir() || platform::skip(&m) {
+            if !platform::safe_directory(a, &m) {
                 return Err("Parent path changed".into());
             }
         }
@@ -214,6 +214,9 @@ impl File {
     }
     pub fn identify(&self) -> Result<String, String> {
         self.validate()?;
+        // Windows reparse points and recall-on-access files are excluded during scanning.
+        // A small local NTFS file can legitimately be resident in the MFT.
+        #[cfg(unix)]
         if self.logical > 0 && self.size() == 0 {
             return Err("Skipped a possible cloud placeholder".into());
         }

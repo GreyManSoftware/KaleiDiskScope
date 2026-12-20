@@ -513,3 +513,43 @@ impl canvas::Program<Msg> for Labels {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn projected_faces_select_files_across_views_and_rotations() {
+        for mode in Mode::ALL {
+            for angle in [0., 0.4, -0.65] {
+                let scene = Scene {
+                    mode,
+                    cam: Camera { angle, zoom: 1. },
+                    marks: (0..12)
+                        .map(|index| Mark {
+                            index,
+                            size: (100 - index) as u64,
+                            color: Color::WHITE,
+                            selected: index == 0,
+                            name: index.to_string(),
+                            volume: index % 3,
+                        })
+                        .collect(),
+                    drives: vec!["A".into(), "B".into(), "C".into()],
+                };
+                let g = scene.build(Size::new(760., 520.));
+                let mut hits = std::collections::HashSet::new();
+                for (_, face) in &g.faces {
+                    let point = Point::new(
+                        face.iter().map(|p| p[0] * 0.25).sum(),
+                        face.iter().map(|p| p[1] * 0.25).sum(),
+                    );
+                    if let Some(idx) = g.hit(point) {
+                        hits.insert(idx);
+                    }
+                }
+                assert!(hits.len() >= 6, "{mode:?}: {hits:?}");
+                assert!(g.hit(Point::new(3., 3.)).is_none());
+            }
+        }
+    }
+}

@@ -166,3 +166,76 @@ fn desktop_trash_disposable_file() {
     f.trash().unwrap();
     assert!(!path.exists());
 }
+
+#[test]
+fn range_queue_and_offline_drive_keep_their_identity() {
+    let mut app = App::new_demo();
+    let _ = app.update(Msg::Shift(true));
+    let _ = app.update(Msg::Pick(4));
+    let _ = app.update(Msg::Shift(false));
+    assert_eq!(app.queue.len(), 5);
+    let roots: Vec<_> = app.queue.iter().map(File::path).collect();
+    let initial = app.volumes.clone();
+    app.sync_mounts(vec![initial[2].clone(), initial[0].clone()]);
+    assert_eq!(app.volumes[1].kind, Kind::Offline);
+    assert_eq!(app.queue.iter().map(File::path).collect::<Vec<_>>(), roots);
+    assert!(
+        app.queue
+            .iter()
+            .filter(|f| f.drive == 1)
+            .all(|f| app.locked(f).is_some())
+    );
+    app.sync_mounts(initial);
+    assert!(app.queue.iter().all(|f| app.locked(f).is_none()));
+}
+
+#[test]
+fn drive_removal_and_reconnect_drop_stale_rows() {
+    let a = tempfile::tempdir().unwrap();
+    let b = tempfile::tempdir().unwrap();
+    fs::write(a.path().join("alpha"), b"one").unwrap();
+    fs::write(b.path().join("beta"), b"two").unwrap();
+    let a = files::custom_volume(a.path()).unwrap();
+    let b = files::custom_volume(b.path()).unwrap();
+    let mut e = Engine::new(vec![a.clone()], Filter::default());
+    e.send(Request::Start(0));
+    e.send(Request::Mounts(vec![a.clone(), b.clone()]));
+    wait_for(&e, |s| s.count == 2);
+    e.send(Request::Mounts(vec![
+        Volume {
+            kind: Kind::Offline,
+            ..a.clone()
+        },
+        b.clone(),
+    ]));
+    let left = wait_for(&e, |s| s.revision == 3 && s.count == 1);
+    assert_eq!(left.rows[0].name, "beta");
+    e.send(Request::Mounts(vec![a, b]));
+    wait_for(&e, |s| s.revision == 4 && s.count == 2);
+}
+#[test]
+fn paged_results_follow_filters_and_stop_at_the_end() {
+    let dir = tempfile::tempdir().unwrap();
+    for i in 0..CHUNK + 3 {
+        fs::write(dir.path().join(format!("{i}.zip")), b"payload").unwrap()
+    }
+    let mut e = Engine::new(
+        vec![files::custom_volume(dir.path()).unwrap()],
+        Filter::default(),
+    );
+    e.send(Request::Start(0));
+    let first = wait_for(&e, |s| s.count == CHUNK + 3);
+    assert_eq!(first.rows.len(), CHUNK);
+    e.send(Request::Query(Filter {
+        chunk: 9,
+        ..Filter::default()
+    }));
+    let last = wait_for(&e, |s| s.revision == 2);
+    assert_eq!(last.filter.chunk, 1);
+    assert_eq!(last.rows.len(), 3);
+    assert!(
+        last.rows
+            .iter()
+            .all(|r| !first.rows.iter().any(|f| r.same(f)))
+    );
+}

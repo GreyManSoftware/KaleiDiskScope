@@ -600,7 +600,9 @@ impl App {
     fn drives_panel<'a>(&self) -> El<'a> {
         let mut c = Column::new().spacing(12);
         let mut actions = row![word("All drives", Msg::Drive(None), Style::On)].spacing(10);
-        if !self.demo {
+        if self.demo {
+            actions = actions.push(word("Scan my drives", Msg::Refresh, Style::Primary));
+        } else {
             actions = actions.push(word(
                 if self.custom {
                     "Rescan folder"
@@ -659,7 +661,7 @@ impl App {
             let mut r = row![icon("drive", MUTED, 20.), details]
                 .align_y(Center)
                 .spacing(10);
-            if v.kind != Kind::Virtual {
+            if !matches!(v.kind, Kind::Virtual | Kind::Offline) {
                 if !self.demo {
                     if matches!(s.state, State::Scanning | State::Paused) {
                         r = r
@@ -738,6 +740,9 @@ impl App {
                         12.,
                         WARN,
                     ))
+                }
+                if let Some(reason) = self.locked(f) {
+                    desc = desc.push(label(reason, 13., WARN));
                 }
                 if let Some(e) = self.failures.get(&f.path()) {
                     desc = desc.push(label(e, 13., RED))

@@ -14,7 +14,7 @@ jobs:
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt --no-self-update
       - run: cargo +stable fmt --check
-      - run: cargo +stable test --locked
+      - run: cargo +stable test --release --locked
       - if: runner.os == 'macOS'
         run: bash packaging/macos.sh
       - if: runner.os != 'macOS'
