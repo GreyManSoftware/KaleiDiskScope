@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleExecutable</key><string>KaleiDiskScope</string>
+    <key>CFBundleName</key><string>KaleiDiskScope</string>
+    <key>CFBundleIdentifier</key><string>com.greymansoftware.kaleidiskscope</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>0.1.0</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleIconFile</key><string>KaleiDiskScope</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSDesktopFolderUsageDescription</key><string>Include Desktop files in disk usage results.</string>
+    <key>NSDocumentsFolderUsageDescription</key><string>Include Documents files in disk usage results.</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>Include Downloads files in disk usage results.</string>
+    <key>NSRemovableVolumesUsageDescription</key><string>Find large files on mounted removable drives.</string>
+    <key>NSNetworkVolumesUsageDescription</key><string>Scan the network drive you selected.</string>
+</dict>
+</plist>

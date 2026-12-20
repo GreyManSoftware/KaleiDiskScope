@@ -1,0 +1,33 @@
+name: Desktop builds
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt --no-self-update
+      - run: cargo +stable fmt --check
+      - run: cargo +stable test --locked
+      - if: runner.os == 'macOS'
+        run: bash packaging/macos.sh
+      - if: runner.os != 'macOS'
+        run: cargo +stable build --release --locked
+      - if: runner.os == 'Linux'
+        run: mkdir dist && tar -C target/release -czf dist/KaleiDiskScope-linux-x86_64.tar.gz kaleidiskscope
+      - if: runner.os == 'Windows'
+        run: New-Item -ItemType Directory dist; Copy-Item target/release/kaleidiskscope.exe dist/KaleiDiskScope.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KaleiDiskScope-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            dist/*.zip
+            dist/*.exe
+            dist/*.tar.gz
+          if-no-files-found: error
