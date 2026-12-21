@@ -37,7 +37,7 @@ cargo run --locked --release
 - **Folder mode** limits the scan to one directory tree. Replace `.` with your own folder.
 - **Default mode** discovers mounts and starts read-only local scans. Use **All drives** for capacity, permission errors, scan controls and additional network or system scans. The inventory checks for attached and detached drives every 15 seconds. Use **Refresh mounts & rescan** to force an update.
 
-On macOS, `bash packaging/macos.sh` builds `dist/KaleiDiskScope.app` and a zip archive. The local bundle uses an ad hoc signature. Public builds are not notarized. On Windows use the MSVC Rust toolchain and Visual Studio C++ build tools. Linux needs a desktop graphics stack, a file manager and GIO for trash support. The graphics require a wgpu-compatible GPU. The file list also works independently of the visualization.
+On macOS, `bash packaging/macos.sh` builds `dist/KaleiDiskScope.app` and a zip archive. The local bundle uses an ad hoc signature. The [release guide](docs/RELEASE.md) covers the signed and notarized GitHub build, the sandboxed Mac App Store edition and the iPhone and iPad app. In the Mac App Store edition, use **Choose folders** to grant access to one or more folders or drives each session. On Windows use the MSVC Rust toolchain and Visual Studio C++ build tools. Linux needs a desktop graphics stack, a file manager and GIO for trash support. The graphics require a wgpu-compatible GPU. The file list also works independently of the visualization.
 
 ## Explore
 

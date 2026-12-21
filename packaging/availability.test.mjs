@@ -21,7 +21,9 @@ test('requires the reviewed 175 storefronts and the correct app', async () => {
   assert.equal(approved.length, 147);
   assert.equal(dsa.length, 27);
   assert.deepEqual(otherHolds, ['CHN']);
-  assert.equal(await example().check(), 'app');
+  const e = example();
+  e.rows.at(-1).attributes.releaseDate = '2020-01-01';
+  assert.equal(await e.check(), 'app');
   await assert.rejects(checkAvailability(() => ({data: []})), /Create/);
 });
 
@@ -39,7 +41,7 @@ test('reject partial, duplicate, future or ambiguous availability', async () => 
     e => e.rows[1] = e.rows[2],
     e => e.settings.availableInNewTerritories = true,
     e => e.rows.at(-1).attributes.preOrderEnabled = true,
-    e => e.rows.at(-1).attributes.releaseDate = '2030-01-01',
+    e => e.rows.at(-1).attributes.releaseDate = '9999-01-01',
     e => e.rows.at(-1).attributes.available = null,
     e => e.rows[0].relationships.territory.data.id = 'ZZZ',
   ]) {

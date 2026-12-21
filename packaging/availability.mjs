@@ -22,12 +22,15 @@ export async function checkAvailability(get) {
   const expected = new Set([...approved, ...dsa, ...otherHolds]);
   if (page.links?.next || page.data.length !== expected.size)
     throw Error('Incomplete or changed Apple storefront list. Review the release policy.');
+  const today = new Date().toISOString().slice(0, 10);
+  // Apple retains historical dates even for disabled storefronts.
+  const pending = date => date != null && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today);
   for (const row of page.data) {
     const code = row.relationships.territory.data.id;
     const a = row.attributes;
     const enable = approved.includes(code);
     if (!expected.delete(code) || a.available !== enable || a.preOrderEnabled !== false ||
-        (!enable && (a.releaseDate || a.preOrderPublishDate))) {
+        (!enable && (pending(a.releaseDate) || pending(a.preOrderPublishDate)))) {
       throw Error('Unexpected availability or preorder for ' + code);
     }
   }
