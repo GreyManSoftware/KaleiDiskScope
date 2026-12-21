@@ -69,3 +69,9 @@ Use bounded worker pools with per-device concurrency limits, batched scan update
 | 5. Distribution | Test install, launch, scan, reveal and cleanup on clean Windows, macOS and Linux systems. Prepare a signed Windows installer, signed and notarized macOS app and tested Linux packages. |
 
 Defer duplicate-content hashing, automatic cleanup rules, permanent deletion and historical scans until the core workflow has earned users' trust.
+
+## Future remote access
+
+The current companion connects directly over Wi-Fi or a private VPN. For a future opt-in relay, have both devices initiate outbound connections and preserve end-to-end encryption between them. Continue verifying the desktop using the private pairing code. Keep snapshot contents and pairing credentials out of relay logs.
+
+The computer must be online to share results or receive suggestions. Keep the current snapshot scope, expiry, stop-sharing control and desktop confirmation. Test dropped connections, reconnects and expired codes before deployment. Hosting and operating costs remain open decisions.

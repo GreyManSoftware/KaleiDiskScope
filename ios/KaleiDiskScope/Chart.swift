@@ -6,10 +6,12 @@ struct Chart: UIViewRepresentable {
   let entries: [Entry]
   let mode: Int
   let selection: String?
+  var resetID = 0
   let pick: (Entry) -> Void
   func makeUIView(context: Context) -> MetalChart { MetalChart() }
   func updateUIView(_ view: MetalChart, context: Context) {
     view.pick = pick
+    view.resetID = resetID
     view.show(entries, selected: selection, mode: mode)
   }
 }
@@ -29,10 +31,17 @@ final class MetalChart: UIView {
   private var labels: [UILabel] = []
   private var dirty = true
   private var lastSize = CGSize.zero
+  private var lastScale: CGFloat = 0
   var pick: ((Entry) -> Void)?
+  var resetID = 0 { didSet { if oldValue != resetID { resetView() } } }
   init() {
     super.init(frame: .zero)
     clipsToBounds = true
+    registerForTraitChanges([UITraitDisplayScale.self]) {
+      (chart: MetalChart, _: UITraitCollection) in
+      chart.layer.contentsScale = chart.traitCollection.displayScale
+      chart.refresh()
+    }
     isMultipleTouchEnabled = true
     renderer = kds_new(Unmanaged.passUnretained(layer).toOpaque())
     let tap = UITapGestureRecognizer(target: self, action: #selector(selectPoint))
@@ -98,13 +107,16 @@ final class MetalChart: UIView {
   }
   override func layoutSubviews() {
     super.layoutSubviews()
-    guard let window, bounds.width > 1, bounds.height > 1, dirty || bounds.size != lastSize else {
+    let scale = traitCollection.displayScale
+    guard window != nil, scale > 0, bounds.width > 1, bounds.height > 1,
+      dirty || bounds.size != lastSize || scale != lastScale
+    else {
       return
     }
     lastSize = bounds.size
     dirty = false
     labels.forEach { $0.isHidden = true }
-    let scale = window.screen.scale
+    lastScale = scale
     layer.contentsScale = scale
     guard let renderer, let data = try? JSONEncoder().encode(frameData),
       let json = String(data: data, encoding: .utf8),

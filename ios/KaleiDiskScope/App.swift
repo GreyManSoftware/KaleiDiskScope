@@ -23,12 +23,24 @@ private let modes = ["Prism", "Skyline", "Orbit"]
 
 @main struct KaleiDiskScope: App {
   var body: some Scene {
-    WindowGroup { Home().preferredColorScheme(.dark).tint(mint) }
+    WindowGroup(id: "library") { Home().preferredColorScheme(.dark).tint(mint) }
   }
 }
+extension EnvironmentValues {
+  fileprivate var hasVerticalTools: Bool {
+    #if compiler(>=6.4)
+      if #available(iOS 27.1, *) { return toolbarVerticalEdge != nil }
+    #endif
+    return false
+  }
+}
+
 struct Home: View {
+  @Environment(\.hasVerticalTools) private var verticalTools
   @StateObject private var model = Explorer()
-  @AppStorage("view") private var mode = 0
+  @SceneStorage("view") private var mode = UserDefaults.standard.integer(forKey: "view")
+  @Environment(\.openWindow) private var openWindow
+  @Environment(\.supportsMultipleWindows) private var multipleWindows
   @State private var sources = false
   @State private var afterSheet: (() -> Void)?
   @State private var folder = false
@@ -38,6 +50,8 @@ struct Home: View {
   @State private var disconnect = false
   @State private var preview: Entry?
   @State private var page = 0
+  @FocusState private var searching: Bool
+  @State private var resetID = 0
   @Environment(\.scenePhase) var phase
   private var local: Bool { !model.example && model.computer == nil }
   var body: some View {
@@ -54,6 +68,7 @@ struct Home: View {
       }
       if phase == .background { ink.ignoresSafeArea() }
     }
+    .onChange(of: mode) { UserDefaults.standard.set(mode, forKey: "view") }
     .sheet(isPresented: $sources, onDismiss: finishSheet) {
       ScrollView { sourceMenu }.presentationDetents([.medium, .large])
     }
@@ -121,20 +136,24 @@ struct Home: View {
   }
   private var welcome: some View {
     GeometryReader { geo in
-      ScrollView {
-        VStack(spacing: 0) {
-          Chart(entries: Entry.examples, mode: mode, selection: nil) { _ in model.showExample() }
-            .frame(height: max(196, min(geo.size.height * 0.39, 360))).allowsHitTesting(false)
-          Text("KaleiDiskScope").font(.system(size: 34, weight: .bold)).tracking(-1)
-          Text("Find your largest files").foregroundStyle(.secondary).padding(.top, 4).padding(
-            .bottom, 26)
-          VStack(spacing: 10) {
-            localButtons
-            sourceButton("Connect to computer", "desktopcomputer") { pairing = true }
-          }
-          Button("Explore sample files") { model.showExample() }.padding(.vertical, 24)
-        }.padding(.horizontal, 22).frame(maxWidth: 540).frame(
-          maxWidth: .infinity, minHeight: geo.size.height)
+      let layout = WorkspaceLayout(geo, landing: true)
+      ZStack(alignment: .topLeading) {
+        Chart(entries: Entry.examples, mode: mode, selection: nil) { _ in }
+          .allowsHitTesting(false).accessibilityHidden(true).pane(layout.chart)
+        ScrollView {
+          VStack(spacing: 0) {
+            Text("KaleiDiskScope").font(.system(size: 34, weight: .bold)).tracking(-1).lineLimit(1)
+              .minimumScaleFactor(0.7)
+            Text("Find your largest files").foregroundStyle(.secondary).padding(.top, 4).padding(
+              .bottom, 22)
+            VStack(spacing: 10) {
+              localButtons
+              sourceButton("Connect to computer", "desktopcomputer") { pairing = true }
+            }
+            Button("Explore sample files") { model.showExample() }.padding(.vertical, 20)
+          }.padding(.horizontal, 20).frame(maxWidth: 540).frame(
+            maxWidth: .infinity, minHeight: layout.controls.height)
+        }.pane(layout.controls)
       }
     }
   }
@@ -167,6 +186,11 @@ struct Home: View {
         ).font(.subheadline).foregroundStyle(.secondary)
         localButtons
       }
+      if multipleWindows {
+        sourceButton("New window", "plus.rectangle.on.rectangle") {
+          choose { openWindow(id: "library") }
+        }
+      }
       Button("Close library", role: .destructive) {
         choose { if model.queue.isEmpty { model.clear() } else { disconnect = true } }
       }.padding(.top)
@@ -177,65 +201,83 @@ struct Home: View {
     let start = min(page * 96, max(0, filtered.count - 1) / 96 * 96)
     let current = Array(filtered.dropFirst(start).prefix(96))
     let selected = current.first { $0.id == model.selected } ?? current.first
-    return GeometryReader { geo in
+    return NavigationStack {
       VStack(spacing: 0) {
-        HStack {
+        GeometryReader { geo in
+          let layout = WorkspaceLayout(geo, searching: searching)
+          ZStack(alignment: .topLeading) {
+            stage(current, selected: selected, compact: layout.chart.width < 350).pane(layout.chart)
+            results(
+              filtered, start: start, current: current, selected: selected,
+              compact: layout.controls.width < 335, showDetails: layout.chart.isEmpty
+            ).pane(
+              layout.controls)
+          }
+        }
+        if !searching {
           Button {
-            sources = true
+            review = true
           } label: {
             HStack {
-              Text(model.title).font(.title2.bold()).foregroundStyle(.white)
-              Image(systemName: "chevron.down.circle.fill")
-            }
-          }
-          Spacer()
-          Menu {
-            Toggle("Hidden only", isOn: $model.hidden)
-            Picker("File type", selection: $model.kind) {
-              Text("All types").tag(nil as Int?)
-              ForEach(types.indices, id: \.self) { i in Text(types[i]).tag(Optional(i)) }
-            }
-            Button("Reset filters") { model.resetFilters() }
-          } label: {
-            Image(
-              systemName: model.hidden || model.kind != nil
-                ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle"
-            ).font(.title2)
-          }
-          .accessibilityLabel("Filters")
-        }.padding(.horizontal, 20).padding(.vertical, 10)
-        if geo.size.width > 680 || geo.size.height < 460 {
-          HStack(spacing: 0) {
-            stage(current, selected: selected)
-            results(filtered, start: start, current: current, selected: selected).frame(
-              width: min(410, geo.size.width * 0.43))
-          }
-        } else {
-          stage(current, selected: selected).frame(height: max(214, geo.size.height * 0.49))
-          results(filtered, start: start, current: current, selected: selected)
+              Image(systemName: "tray.full")
+              Text("Queue · \(model.queue.count)").font(.headline)
+              Spacer()
+              Text(model.queue.isEmpty ? "0 B" : tally).monospacedDigit()
+              Image(systemName: "chevron.up").font(.caption)
+            }.padding(.horizontal, 20).padding(.vertical, 14).background(Color(hex: 0x1d3539))
+          }.disabled(model.queue.isEmpty).accessibilityIdentifier("tally")
         }
-        Button {
-          review = true
-        } label: {
-          HStack {
-            Image(systemName: "tray.full")
-            Text("Queue · \(model.queue.count)").font(.headline)
-            Spacer()
-            Text(model.queue.isEmpty ? "0 B" : tally).monospacedDigit()
-            Image(systemName: "chevron.up").font(.caption)
-          }.padding(.horizontal, 20).padding(.vertical, 16).background(Color(hex: 0x1d3539))
-        }.disabled(model.queue.isEmpty)
       }
+      .background(ink.ignoresSafeArea())
+      .navigationTitle(model.title)
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { explorerTools }
     }.onChange(of: model.search) { page = 0 }.onChange(of: model.hidden) { page = 0 }.onChange(
       of: model.kind
     ) { page = 0 }
+  }
+
+  @ToolbarContentBuilder private var explorerTools: some ToolbarContent {
+    // Flexible space precedes the group so the queue stays at the thumb end of the rail.
+    if #available(iOS 26.0, *), verticalTools { ToolbarSpacer(.flexible, placement: .bottomBar) }
+    ToolbarItem(placement: verticalTools ? .bottomBar : .topBarLeading) {
+      Button("Sources", systemImage: "externaldrive") { sources = true }
+    }
+    ToolbarItemGroup(placement: verticalTools ? .bottomBar : .topBarTrailing) {
+      Menu("View", systemImage: "square.3.layers.3d") {
+        Picker("View", selection: $mode) {
+          ForEach(modes.indices, id: \.self) { i in Text(modes[i]).tag(i) }
+        }
+        Button("Reset chart", systemImage: "arrow.counterclockwise") { resetID += 1 }
+      }
+      Menu(
+        "Filters",
+        systemImage: model.hidden || model.kind != nil
+          ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle"
+      ) {
+        Toggle("Hidden only", isOn: $model.hidden)
+        Picker("File type", selection: $model.kind) {
+          Text("All types").tag(nil as Int?)
+          ForEach(types.indices, id: \.self) { i in Text(types[i]).tag(Optional(i)) }
+        }
+        Button("Reset filters") { model.resetFilters() }
+      }
+    }
+    ToolbarItem(placement: verticalTools ? .bottomBar : .topBarTrailing) { queueControl }
+  }
+  private var queueControl: some View {
+    Button("Review queue", systemImage: model.queue.isEmpty ? "tray" : "tray.full.fill") {
+      searching = false
+      review = true
+    }.accessibilityValue(model.queue.count == 1 ? "1 file" : "\(model.queue.count) files")
+      .accessibilityIdentifier("review")
   }
   private var tally: String {
     let selected = model.queued
     guard !selected.measured.isEmpty, let bytes = selected.measuredTotal else { return "Unknown" }
     return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
   }
-  private func stage(_ rows: [Entry], selected: Entry?) -> some View {
+  private func stage(_ rows: [Entry], selected: Entry?, compact: Bool) -> some View {
     VStack(spacing: 0) {
       Picker("View", selection: $mode) {
         ForEach(modes.indices, id: \.self) { i in Text(modes[i]).tag(i) }
@@ -245,10 +287,12 @@ struct Home: View {
         Text(rows.isEmpty ? "No files to display" : "No measured sizes on this page")
           .foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
-        Chart(entries: measured, mode: mode, selection: selected?.id) { model.selected = $0.id }
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .accessibilityLabel(
-            "Disk usage in \(modes[mode]). Drag to rotate, pinch to zoom, double tap to reset.")
+        Chart(entries: measured, mode: mode, selection: selected?.id, resetID: resetID) {
+          model.selected = $0.id
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityLabel(
+          "Disk usage in \(modes[mode]). Drag to rotate, pinch to zoom, double tap to reset.")
       }
       if let selected {
         HStack {
@@ -260,26 +304,37 @@ struct Home: View {
               VStack(alignment: .leading, spacing: 2) {
                 Text(selected.name).font(.headline).foregroundStyle(.white).lineLimit(1)
                   .truncationMode(.middle)
-                Text(selected.path).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(compact ? selected.formatted : selected.path).font(.caption).foregroundStyle(
+                  Color(hex: 0xabbacf)
+                ).lineLimit(1)
                   .truncationMode(.middle)
               }
               Spacer()
-              Text(selected.formatted).font(.subheadline.monospacedDigit()).lineLimit(1).fixedSize()
+              if !compact {
+                Text(selected.formatted).font(.subheadline.monospacedDigit()).lineLimit(1)
+                  .fixedSize()
+              }
               Image(systemName: "info.circle")
             }
           }
-          selectButton(selected)
+          .accessibilityIdentifier("details")
+          selectButton(selected).accessibilityIdentifier("selection-queue")
         }.padding(.horizontal, 16).padding(.vertical, 8).background(panel)
       }
     }
   }
-  private func results(_ filtered: [Entry], start: Int, current: [Entry], selected: Entry?)
+  private func results(
+    _ filtered: [Entry], start: Int, current: [Entry], selected: Entry?, compact: Bool,
+    showDetails: Bool
+  )
     -> some View
   {
     VStack(spacing: 0) {
       HStack {
         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-        TextField("Find files", text: $model.search).autocorrectionDisabled()
+        TextField("Find files", text: $model.search).accessibilityIdentifier("find-files").focused(
+          $searching
+        ).submitLabel(.done).onSubmit { searching = false }.autocorrectionDisabled()
           .textInputAutocapitalization(.never)
         if !model.search.isEmpty {
           Button {
@@ -314,8 +369,10 @@ struct Home: View {
         ScrollView {
           LazyVStack(spacing: 0) {
             ForEach(current) { entry in
-              row(entry).padding(.vertical, 10).padding(.horizontal, 16)
-                .background(entry.id == selected?.id ? mint.opacity(0.07) : Color.clear)
+              row(entry, compact: compact, showDetails: showDetails).padding(.vertical, 10).padding(
+                .horizontal, 16
+              )
+              .background(entry.id == selected?.id ? mint.opacity(0.07) : Color.clear)
               Divider().padding(.leading, 54)
             }
           }
@@ -323,25 +380,31 @@ struct Home: View {
       }
     }
   }
-  private func row(_ e: Entry) -> some View {
+  private func row(_ e: Entry, compact: Bool = false, showDetails: Bool = false) -> some View {
     HStack(spacing: 10) {
       Button {
+        searching = false
         model.selected = e.id
+        if showDetails { preview = e }
       } label: {
         HStack(spacing: 12) {
           Image(systemName: symbols[e.kind]).foregroundStyle(colors[e.kind]).frame(width: 24).font(
             .title3)
           VStack(alignment: .leading, spacing: 3) {
             Text(e.name).font(.subheadline.weight(.semibold)).lineLimit(1).truncationMode(.middle)
-            Text("\(e.source) · \(types[e.kind])\(e.hidden ? " · Hidden":"")").font(.caption)
+            Text(
+              "\(compact ? e.formatted : e.source) · \(types[e.kind])\(e.hidden ? " · Hidden":"")"
+            ).font(.caption)
               .foregroundStyle(.secondary).lineLimit(1)
           }
           Spacer(minLength: 0)
-          Text(e.formatted).font(.subheadline.monospacedDigit()).lineLimit(1).minimumScaleFactor(
-            0.7)
+          if !compact {
+            Text(e.formatted).font(.subheadline.monospacedDigit()).lineLimit(1).minimumScaleFactor(
+              0.7)
+          }
 
         }.contentShape(Rectangle())
-      }.buttonStyle(.plain)
+      }.buttonStyle(.plain).accessibilityIdentifier("result")
       selectButton(e)
     }
   }
@@ -353,30 +416,34 @@ struct Home: View {
         systemName: !e.eligible
           ? "lock" : model.queue.contains(e.id) ? "checkmark.circle.fill" : "plus.circle"
       )
-      .font(.title2).frame(width: 35, height: 42)
-    }.disabled(!e.eligible).accessibilityLabel(
+      .font(.title2).frame(width: 44, height: 44)
+    }.buttonStyle(.borderless).disabled(!e.eligible).accessibilityLabel(
       model.queue.contains(e.id) ? "Remove from queue" : "Add to queue")
   }
   private var reviewSheet: some View {
     NavigationStack {
       List {
-        Section {
-          ForEach(model.queued) { e in
-            VStack(alignment: .leading) {
-              row(e)
-              Text(e.path).font(.caption).foregroundStyle(.secondary)
+        if model.queue.isEmpty {
+          ContentUnavailableView(
+            "Queue is empty", systemImage: "tray",
+            description: Text("Use the plus button beside a file to add it here."))
+        } else {
+          Section {
+            ForEach(model.queued) { e in
+              VStack(alignment: .leading) {
+                row(e)
+                Text(e.path).font(.caption).foregroundStyle(.secondary)
+              }
             }
+          } header: {
+            Text("Selected size · \(tally)")
+          } footer: {
+            Text(
+              model.computer != nil
+                ? "The computer must approve suggestions. You cannot delete remotely."
+                : "An estimate only. Unknown sizes are excluded. Cloud storage, shared data and Recently Deleted can affect space reclaimed."
+            )
           }
-        } header: {
-          Text("Selected size · \(tally)")
-        } footer: {
-          Text(
-            model.computer != nil
-              ? "The computer must approve suggestions. You cannot delete remotely."
-              : "An estimate only. Unknown sizes are excluded. Cloud storage, shared data and Recently Deleted can affect space reclaimed."
-          )
-        }
-        if !model.queue.isEmpty {
           if model.example {
             Text("Sample files cannot be removed.")
           } else {
@@ -388,16 +455,18 @@ struct Home: View {
             }
           }
         }
-      }.navigationTitle("Cleanup queue").toolbar { Button("Done") { review = false } }
-        .confirmationDialog(
-          "Remove \(model.queue.count) items?", isPresented: $confirm, titleVisibility: .visible
-        ) {
-          Button("Remove selected items", role: .destructive) { submit() }
-        } message: {
-          Text(
-            "Photos will be deleted and files moved to Trash where supported. Deletion may sync to iCloud, shared folders and other devices."
-          )
-        }
+      }.navigationTitle("Cleanup queue").navigationBarTitleDisplayMode(.inline).toolbar {
+        Button("Done", systemImage: "checkmark") { review = false }
+      }
+      .confirmationDialog(
+        "Remove \(model.queue.count) items?", isPresented: $confirm, titleVisibility: .visible
+      ) {
+        Button("Remove selected items", role: .destructive) { submit() }
+      } message: {
+        Text(
+          "Photos will be deleted and files moved to Trash where supported. Deletion may sync to iCloud, shared folders and other devices."
+        )
+      }
     }
   }
   private func submit() {
@@ -412,20 +481,22 @@ private struct PairView: View {
   @Environment(\.dismiss) var dismiss
   var body: some View {
     NavigationStack {
-      VStack(spacing: 20) {
-        Text(
-          "Open Phone in KaleiDiskScope on your computer. Share your results over Wi-Fi or a private VPN, then scan the code."
-        ).foregroundStyle(.secondary)
-        if camera {
-          Scanner(found: connect).clipShape(RoundedRectangle(cornerRadius: 24)).frame(
-            maxHeight: 340)
-        }
-        SecureField("Paste private code", text: $code).textFieldStyle(.roundedBorder)
-          .textInputAutocapitalization(.never).autocorrectionDisabled()
-        Button("Connect") { connect(code) }.buttonStyle(.borderedProminent).disabled(code.isEmpty)
-        Spacer()
-      }.padding(20).navigationTitle("Connect to computer").navigationBarTitleDisplayMode(.inline)
-        .toolbar { Button("Cancel") { dismiss() } }
+      ScrollView {
+        VStack(spacing: 20) {
+          Text(
+            "Open Phone in KaleiDiskScope on your computer. Share your results over Wi-Fi or a private VPN, then scan the code."
+          ).foregroundStyle(.secondary)
+          if camera {
+            Scanner(found: connect).clipShape(RoundedRectangle(cornerRadius: 24)).frame(
+              height: 280)
+          }
+          SecureField("Paste private code", text: $code).textFieldStyle(.roundedBorder)
+            .textInputAutocapitalization(.never).autocorrectionDisabled()
+          Button("Connect") { connect(code) }.buttonStyle(.borderedProminent).disabled(code.isEmpty)
+          Spacer()
+        }.padding(20)
+      }.navigationTitle("Connect to computer").navigationBarTitleDisplayMode(.inline)
+        .toolbar { Button("Cancel", systemImage: "xmark") { dismiss() } }
         .task {
           if DataScannerViewController.isSupported, await AVCaptureDevice.requestAccess(for: .video)
           {

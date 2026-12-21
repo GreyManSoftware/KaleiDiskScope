@@ -15,7 +15,13 @@ Screenshots use the built-in sample dataset. The desktop UI uses Iced. SwiftUI h
 
 Explore your permitted Photos library and folders selected in Files, or use **Phone** on the desktop to share a temporary snapshot over Wi-Fi or a private VPN. The phone can propose a cleanup. Desktop files can only be removed after review and confirmation on the computer. See [mobile setup and privacy](ios/README.md).
 
-<img src="docs/iphone.png" alt="Skyline on iPhone" height="430"> <img src="docs/ipad.png" alt="Prism on iPad" height="430">
+<img src="docs/iphone.png" alt="Prism on iPhone" height="430"> <img src="docs/ipad.png" alt="Orbit on iPad" height="430">
+
+### iPhone Duo
+
+Use the bottom of the vertical toolbar to choose sources, change views, filter and review your queue. Fold or rotate the phone to reposition the chart and results without losing your selection. [Duo layout and simulator checks](ios/README.md#iphone-duo)
+
+<img src="docs/duo-cover.png" alt="Duo cover display with the four actions at the bottom right" height="320"> <img src="docs/duo.png" alt="Duo inner display with Skyline beside the file list" height="320">
 
 ## Try it
 

@@ -8,6 +8,8 @@
 <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>UILaunchScreen</key><dict/>
+<key>UIApplicationSceneManifest</key>
+<dict><key>UIApplicationSupportsMultipleScenes</key><true/></dict>
 <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string><string>UIInterfaceOrientationPortraitUpsideDown</string></array>
 <key>NSCameraUsageDescription</key><string>Scan a temporary pairing code displayed on your computer.</string>
 <key>NSLocalNetworkUsageDescription</key><string>Browse shared disk results and send cleanup suggestions to your computer.</string>

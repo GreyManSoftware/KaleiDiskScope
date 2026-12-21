@@ -14,6 +14,7 @@ import SwiftUI
   @Published var scan: Task<Void, Never>?
   @Published var opened = false
   private var grants = [URL]()
+  deinit { for url in grants { url.stopAccessingSecurityScopedResource() } }
   var title: String { example ? "Sample library" : computer != nil ? "Computer" : "My library" }
   var visible: [Entry] {
     if !hidden && kind == nil && search.isEmpty { return items }

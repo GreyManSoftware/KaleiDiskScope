@@ -22,9 +22,25 @@ PRODUCT_BUNDLE_IDENTIFIER = com.example.kaleidiskscope
 
 - **Explore sample files** works without permissions. Try Prism, Skyline and Orbit. Tap the chart or list to select a file. Drag to rotate, pinch to zoom, and double-tap to reset. Tap the selected file's info button for details and supported previews.
 - **Scan Photos** uses the library access you grant. The app measures original resources where available. Builds with the iOS 27 SDK use size metadata on iOS 27. The earlier-system fallback counts local data in chunks without requesting network downloads. This can take time. Unavailable sizes are marked unknown in the list and excluded from charts and totals.
-- **Choose folder in Files** scans readable regular files, including hidden folders. Tap **My library** to add another folder or Photos. Rescans remove the affected selections. Closing the library clears all selections and releases folder access.
+- **Choose folder in Files** scans readable regular files, including hidden folders. Tap **Sources** (the drive icon) to add another folder or Photos. Rescans remove the affected selections. Closing the library clears all selections and releases folder access.
 - **Queue** shows the total selected size. Local results are logical sizes. Cloud assets, hard links, shared storage, Trash and Recently Deleted can all change actual space savings. Review deletion carefully as changes may sync to other devices. Files that have changed or cannot be moved to the provider's Trash stay queued. Open Files to review them. There is no permanent-delete fallback.
 - Photos and chosen folders work independently of the desktop. The app cannot inspect arbitrary iOS system storage or other apps' private data.
+
+## iPhone Duo
+
+Build with the iOS 27.1 SDK or later for the native Duo layout. In the explorer, the four controls at the bottom of the side toolbar are **Sources**, **View**, **Filters** and **Review queue**, in that order. The queue button is nearest the bottom. iOS moves the toolbar to the opposite edge when the camera is on the left, and to the top when the inner display is in portrait.
+
+- Fold or unfold while exploring. The selection, camera, filters and queue stay with your window. The app reads the fold position from the current window and places the chart and results on opposite sides when space allows.
+- Use **Sources → New window** when available to start another library with its own search, view and queue. To put two windows side by side, use [Split View on iPhone Duo](https://support.apple.com/en-ie/guide/iphone/iphrj13y9uxz/ios). Rescan other windows after removing files.
+- Tap **View → Reset chart** or double-tap the chart to return to the default camera.
+
+Run the Duo UI tests on an English-language iPhone Duo simulator using Xcode 27.3 or newer. The tests use sample files, manipulate the simulated hinge and capture attachments in the test report.
+
+```sh
+xcodebuild -project ios/KaleiDiskScope.xcodeproj -scheme KaleiDiskScope \
+  -destination 'platform=iOS Simulator,name=iPhone Duo,OS=latest' \
+  -parallel-testing-enabled NO test
+```
 
 ## Connect to a computer
 
