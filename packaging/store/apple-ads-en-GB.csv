@@ -1,0 +1,21 @@
+Intent,Search term,Match,Targeting
+Brand,kaleidiskscope,Exact,Include
+Videos,find large videos,Exact,Include
+Videos,sort videos by size,Exact,Include
+Videos,largest videos,Exact,Include
+Videos,video storage,Exact,Include
+Photos,sort photos by size,Exact,Include
+Photos,photo storage cleanup,Exact,Include
+Files,find large files,Exact,Include
+Files,folder size,Exact,Include
+Files,hidden files in folders,Exact,Include
+Storage,storage analyser,Exact,Include
+Storage,storage visualiser,Exact,Include
+Storage,free up space,Exact,Include
+Unsupported,duplicate photo finder,Exact,Exclude
+Unsupported,merge duplicates,Exact,Exclude
+Unsupported,video compressor,Exact,Exclude
+Unsupported,recover deleted photos,Exact,Exclude
+Unsupported,clear system data,Exact,Exclude
+Unsupported,virus scanner,Exact,Exclude
+Unsupported,ram cleaner,Exact,Exclude

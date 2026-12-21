@@ -1,0 +1,11 @@
+{
+  "subtitle": "Find what’s taking up space",
+  "IOS": {
+    "description": "Before you spend an hour deleting photos, have a look at your largest videos. One long recording can take up more room than a whole album.\n\nChoose photos and videos from your library or open a folder in Files. The bigger the shape, the bigger the file. Tap one to see what it is.\n\nAs you pick things to remove, KaleiDiskScope adds up their size. You’ll get to review the whole list before anything is deleted.\n\nYou can also pair with KaleiDiskScope on your computer over Wi-Fi. Browse the files you’ve shared and send back suggestions. You decide what to delete when you’re back at your computer.",
+    "keywords": "storage,large,files,photos,videos,cleanup,folders,size,hidden,sort,downloads,library,media,organise"
+  },
+  "MAC_OS": {
+    "description": "You’ve cleared out Downloads. So where did all that space go?\n\nChoose a folder or drive and KaleiDiskScope shows you the biggest files, including ones tucked away in hidden folders. Click a shape to see the file’s name and size, then open its location in Finder.\n\nYou can pick files from several drives and see how much space you could get back. Review them together before moving anything to the Bin. You can empty it later, when you’re sure.",
+    "keywords": "storage,large,files,hidden,folders,cleanup,drives,finder,usage,size,external,ssd,visualiser,analyse"
+  }
+}

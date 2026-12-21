@@ -36,7 +36,7 @@ node packaging/release.mjs upload ios
 node packaging/release.mjs upload mac
 ```
 
-Check processing and compliance in App Store Connect before assigning TestFlight groups. Complete the screenshots, listing, privacy declarations, export compliance and review notes there. Rerun `regions` before submitting for review and immediately before and after manual release. The script reads the live settings and blocks delivery on mismatches. It cannot prevent an operator changing settings or publishing directly in Apple's console.
+Check processing and compliance in App Store Connect before assigning TestFlight groups. Refresh the [screenshots, preview videos and listing](../packaging/store/README.md) for each release. Complete privacy declarations, export compliance and review notes there. Rerun `regions` before submitting for review and immediately before and after manual release. The script reads the live settings and blocks delivery on mismatches. It cannot prevent an operator changing settings or publishing directly in Apple's console.
 
 ## GitHub Releases
 
