@@ -1,0 +1,113 @@
+name: Desktop release candidates
+on:
+  workflow_dispatch:
+    inputs:
+      sign_windows:
+        description: Request Windows production signing (requires environment approval)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: cargo test --locked --workspace --release
+      - run: cargo build --release --locked
+      - if: runner.os == 'Linux'
+        run: |
+          mkdir dist
+          tar -C target/release -czf dist/KaleiDiskScope-linux-x86_64.tar.gz kaleidiskscope
+      - if: runner.os == 'Linux'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: dist/KaleiDiskScope-linux-x86_64.tar.gz
+      - if: runner.os == 'Windows'
+        run: |
+          New-Item -ItemType Directory dist
+          Copy-Item target/release/kaleidiskscope.exe dist/KaleiDiskScope.exe
+          ./packaging/installer.ps1
+          Move-Item dist/KaleiDiskScope-windows-x86_64.exe dist/UNSIGNED-test-installer.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ runner.os == 'Linux' && 'linux' || 'windows-unsigned' }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    if: inputs.sign_windows && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: windows-2025
+    environment: windows-signing
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: windows-unsigned
+          path: dist
+      - uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign application
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82
+        with:
+          endpoint: ${{ vars.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\dist\KaleiDiskScope.exe
+          file-digest: SHA256
+          timestamp-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+      - name: Package signed application
+        run: |
+          if ((Get-AuthenticodeSignature dist/KaleiDiskScope.exe).Status -ne 'Valid') { throw 'Application signature invalid' }
+          ./packaging/installer.ps1
+      - name: Sign installer
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82
+        with:
+          endpoint: ${{ vars.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\dist\KaleiDiskScope-windows-x86_64.exe
+          file-digest: SHA256
+          timestamp-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+      - name: Verify publisher and timestamps
+        env:
+          PUBLISHER: ${{ vars.WINDOWS_PUBLISHER }}
+        run: |
+          foreach ($file in 'KaleiDiskScope.exe','KaleiDiskScope-windows-x86_64.exe') {
+            $s = Get-AuthenticodeSignature "dist/$file"
+            if ($s.Status -ne 'Valid' -or !$s.TimeStamperCertificate -or !$env:PUBLISHER -or
+                $s.SignerCertificate.Subject -ne $env:PUBLISHER) { throw "Signature rejected for $file" }
+          }
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: dist/KaleiDiskScope-windows-x86_64.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-signed
+          path: dist/KaleiDiskScope-windows-x86_64.exe
+          if-no-files-found: error
+          retention-days: 7
