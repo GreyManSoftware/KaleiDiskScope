@@ -51,6 +51,8 @@ enum Msg {
     Refresh,
     #[cfg(all(target_os = "macos", feature = "mac-app-store"))]
     ChooseFolders,
+    #[cfg(all(target_os = "macos", feature = "mac-app-store"))]
+    Privacy,
     PollMounts,
     Detected(Vec<Volume>),
     Shift(bool),
@@ -586,6 +588,19 @@ impl App {
                 }
             }
             Msg::Detected(vols) => self.sync_mounts(vols),
+            #[cfg(all(target_os = "macos", feature = "mac-app-store"))]
+            Msg::Privacy => {
+                use objc2_app_kit::NSWorkspace;
+                use objc2_foundation::{NSString, NSURL};
+                let url = NSString::from_str(
+                    "https://greymansoftware.github.io/KaleiDiskScope/privacy.html",
+                );
+                if !NSURL::URLWithString(&url)
+                    .is_some_and(|url| NSWorkspace::sharedWorkspace().openURL(&url))
+                {
+                    self.note = "Could not open the privacy policy in your browser".into();
+                }
+            }
             #[cfg(all(target_os = "macos", feature = "mac-app-store"))]
             Msg::ChooseFolders => {
                 let paths = platform::choose_folders();

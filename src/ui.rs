@@ -625,6 +625,10 @@ impl App {
                 Style::Button,
             ))
         }
+        #[cfg(all(target_os = "macos", feature = "mac-app-store"))]
+        {
+            actions = actions.push(word("Privacy policy", Msg::Privacy, Style::Button));
+        }
         let guidance = if STORE {
             "Choose folders or drives to scan. You can add more during this session."
         } else {

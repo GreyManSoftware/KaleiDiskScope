@@ -94,6 +94,7 @@ struct Home: View {
     .confirmationDialog(
       "Close this library and clear the queue?", isPresented: $disconnect, titleVisibility: .visible
     ) {
+      privacyLink
       Button("Close library", role: .destructive) { model.clear() }
     }
     .task {
@@ -134,6 +135,10 @@ struct Home: View {
       action()
     }
   }
+  private var privacyLink: some View {
+    Link("Privacy policy", destination: URL(string: "https://greymansoftware.github.io/KaleiDiskScope/privacy.html")!)
+      .font(.subheadline).frame(minHeight: 44)
+  }
   private var welcome: some View {
     GeometryReader { geo in
       let layout = WorkspaceLayout(geo, landing: true)
@@ -150,7 +155,8 @@ struct Home: View {
               localButtons
               sourceButton("Connect to computer", "desktopcomputer") { pairing = true }
             }
-            Button("Explore sample files") { model.showExample() }.padding(.vertical, 20)
+            Button("Explore sample files") { model.showExample() }.padding(.top, 18)
+            privacyLink
           }.padding(.horizontal, 20).frame(maxWidth: 540).frame(
             maxWidth: .infinity, minHeight: layout.controls.height)
         }.pane(layout.controls)
@@ -191,6 +197,7 @@ struct Home: View {
           choose { openWindow(id: "library") }
         }
       }
+      privacyLink
       Button("Close library", role: .destructive) {
         choose { if model.queue.isEmpty { model.clear() } else { disconnect = true } }
       }.padding(.top)
