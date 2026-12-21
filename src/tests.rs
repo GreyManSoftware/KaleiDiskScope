@@ -286,3 +286,16 @@ fn simulator_round_trip() {
     assert!(app.suggested[0].same(&app.data.rows[0]));
     assert_eq!(app.queue.len(), 2);
 }
+
+#[cfg(all(feature = "mac-app-store", target_os = "macos"))]
+#[test]
+fn store_waits_for_folder_permission() {
+    for folder in [None, Some("/".into())] {
+        let mut app = App::init(folder, false, Mode::Prism, None);
+        assert_eq!(app.panel, Panel::Drives);
+        assert!(app.custom && app.volumes.is_empty() && app.engine.is_none());
+        let _ = app.update(Msg::PollMounts);
+        assert!(!app.polling);
+        let _ = app.view();
+    }
+}

@@ -69,3 +69,30 @@ pub fn trash(path: &Path) -> Result<(), String> {
         .trashItemAtURL_resultingItemURL_error(&url, None)
         .map_err(|e| e.to_string())
 }
+
+#[cfg(feature = "mac-app-store")]
+pub fn choose_folders() -> Vec<PathBuf> {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSModalResponseOK, NSOpenPanel};
+    let panel = NSOpenPanel::openPanel(MainThreadMarker::new().expect("UI thread"));
+    panel.setCanChooseFiles(false);
+    panel.setCanChooseDirectories(true);
+    panel.setAllowsMultipleSelection(true);
+    if panel.runModal() != NSModalResponseOK {
+        return Vec::new();
+    }
+    panel
+        .URLs()
+        .iter()
+        .filter_map(|url| url.to_file_path())
+        .collect()
+}
+
+#[cfg(feature = "mac-app-store")]
+pub fn reveal(path: &Path) -> Result<(), String> {
+    use objc2_app_kit::NSWorkspace;
+    use objc2_foundation::{NSArray, NSURL};
+    let url = NSURL::from_file_path(path).ok_or("Invalid path")?;
+    NSWorkspace::sharedWorkspace().activateFileViewerSelectingURLs(&NSArray::from_slice(&[&*url]));
+    Ok(())
+}

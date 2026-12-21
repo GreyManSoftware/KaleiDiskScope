@@ -11,12 +11,19 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - if: runner.os == 'macOS'
+        run: |
+          node --test packaging/availability.test.mjs
+          node --check packaging/release.mjs
+          node --check packaging/apple.mjs
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt --no-self-update
       - run: cargo +stable fmt --all --check
       - run: cargo +stable test --workspace --release --locked
       - if: runner.os == 'macOS'
-        run: bash packaging/macos.sh
+        run: |
+          cargo +stable test --release --locked --features mac-app-store
+          bash packaging/macos.sh
       - if: runner.os != 'macOS'
         run: cargo +stable build --release --locked
       - if: runner.os == 'Linux'

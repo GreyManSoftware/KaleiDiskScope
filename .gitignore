@@ -6,3 +6,12 @@
 **/DerivedData/
 *.mobileprovision
 *.p12
+*.p8
+*.pfx
+*.provisionprofile
+*.key
+*.pem
+*.xcarchive/
+.env
+.env.*
+/packaging/local.json

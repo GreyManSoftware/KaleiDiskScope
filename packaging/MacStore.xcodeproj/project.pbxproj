@@ -1,0 +1,23 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 77;
+ objects = {
+
+ A10000000000000000000001 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 1600;}; buildConfigurationList = A10000000000000000000002; developmentRegion = en; knownRegions = (en, Base); mainGroup = A10000000000000000000003; preferredProjectObjectVersion = 77; productRefGroup = A10000000000000000000004; projectDirPath = ""; projectRoot = ""; targets = (A10000000000000000000005);};
+ A10000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000006,A10000000000000000000007); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+ A10000000000000000000003 = {isa = PBXGroup; children = (A10000000000000000000009,A10000000000000000000004); sourceTree = "<group>";};
+ A10000000000000000000004 = {isa = PBXGroup; children = (A10000000000000000000010); name = Products; sourceTree = "<group>";};
+ A10000000000000000000005 = {isa = PBXNativeTarget; buildConfigurationList = A10000000000000000000011; buildPhases = (A10000000000000000000012); buildRules = (); dependencies = (); name = KaleiDiskScope; productName = KaleiDiskScope; productReference = A10000000000000000000010; productType = "com.apple.product-type.application";};
+ A10000000000000000000006 = {isa = XCBuildConfiguration; buildSettings = {SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;}; name = Debug;};
+ A10000000000000000000007 = {isa = XCBuildConfiguration; buildSettings = {SWIFT_COMPILATION_MODE = wholemodule;}; name = Release;};
+ A10000000000000000000009 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = MacStore.xcconfig; sourceTree = "<group>";};
+ A10000000000000000000010 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = KaleiDiskScope.app; sourceTree = BUILT_PRODUCTS_DIR;};
+ A10000000000000000000011 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000015,A10000000000000000000016); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+ A10000000000000000000012 = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (); inputPaths = (); name = "Build universal Rust app"; outputPaths = ("$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)", "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/KaleiDiskScope.icns"); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/bash; shellScript = "bash \"$SRCROOT/macos.sh\" store";};
+ A10000000000000000000015 = {isa = XCBuildConfiguration; baseConfigurationReference = A10000000000000000000009; buildSettings = {}; name = Debug;};
+ A10000000000000000000016 = {isa = XCBuildConfiguration; baseConfigurationReference = A10000000000000000000009; buildSettings = {}; name = Release;};
+ };
+ rootObject = A10000000000000000000001;
+}

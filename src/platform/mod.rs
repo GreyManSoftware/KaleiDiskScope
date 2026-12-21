@@ -1,8 +1,9 @@
 //! Mount discovery, file identity and desktop operations.
+#[cfg(not(all(target_os = "macos", feature = "mac-app-store")))]
+use std::process::Command;
 use std::{
     fs, io,
     path::{Path, PathBuf},
-    process::Command,
 };
 #[cfg(target_os = "macos")]
 mod mac;
@@ -104,6 +105,7 @@ pub fn safe_directory(path: &Path, metadata: &fs::Metadata) -> bool {
     !skip(metadata)
 }
 
+#[cfg(not(all(target_os = "macos", feature = "mac-app-store")))]
 pub fn reveal(path: &Path) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let r = Command::new("/usr/bin/open").arg("-R").arg(path).status();

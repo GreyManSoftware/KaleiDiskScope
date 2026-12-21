@@ -606,11 +606,17 @@ impl App {
     fn drives_panel<'a>(&self) -> El<'a> {
         let mut c = Column::new().spacing(12);
         let mut actions = row![word("All drives", Msg::Drive(None), Style::On)].spacing(10);
-        if self.demo {
+        #[cfg(all(target_os = "macos", feature = "mac-app-store"))]
+        {
+            actions = actions.push(word("Choose folders…", Msg::ChooseFolders, Style::Primary));
+        }
+        if self.demo && !STORE {
             actions = actions.push(word("Scan my drives", Msg::Refresh, Style::Primary));
-        } else {
+        } else if !self.demo && !self.volumes.is_empty() {
             actions = actions.push(word(
-                if self.custom {
+                if STORE {
+                    "Rescan"
+                } else if self.custom {
                     "Rescan folder"
                 } else {
                     "Refresh mounts & rescan"
@@ -619,7 +625,12 @@ impl App {
                 Style::Button,
             ))
         }
-        c=c.push(actions).push(hint("Local drives scan automatically. Start network and system scans individually. Virtual filesystems are listed for reference."));
+        let guidance = if STORE {
+            "Choose folders or drives to scan. You can add more during this session."
+        } else {
+            "Local drives scan automatically. Start network and system scans individually. Virtual filesystems are listed for reference."
+        };
+        c = c.push(actions).push(hint(guidance));
         for (i, v) in self.volumes.iter().enumerate() {
             let s = &self.data.progress[i];
             let space = if v.total > 0 {

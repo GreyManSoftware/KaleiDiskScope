@@ -49,6 +49,8 @@ enum Msg {
     Panel(Panel),
     Drive(Option<usize>),
     Refresh,
+    #[cfg(all(target_os = "macos", feature = "mac-app-store"))]
+    ChooseFolders,
     PollMounts,
     Detected(Vec<Volume>),
     Shift(bool),
@@ -121,6 +123,8 @@ fn save(s: window::Screenshot, path: &str) {
 fn preference() -> Option<PathBuf> {
     dirs::config_dir().map(|p| p.join("KaleiDiskScope").join("view"))
 }
+const STORE: bool = cfg!(all(target_os = "macos", feature = "mac-app-store"));
+
 fn inventory() -> Vec<Volume> {
     let mut vols = platform::mounts();
     vols.sort_by_key(|v| (v.kind as u8, v.root.clone()));
@@ -270,11 +274,13 @@ impl App {
         mode: Mode,
         capture: Option<String>,
     ) -> Self {
-        let custom = folder.is_some();
+        let custom = STORE || folder.is_some();
         let (volumes, data) = if demo_mode {
             demo()
         } else {
-            let vols = if let Some(p) = folder {
+            let vols = if STORE {
+                Vec::new()
+            } else if let Some(p) = folder {
                 vec![
                     files::custom_volume(Path::new(&p)).expect("Cannot access the selected folder"),
                 ]
@@ -312,6 +318,8 @@ impl App {
         if demo_mode {
             app.selected = Some(app.data.rows[0].clone());
             app.queue = app.data.rows[1..3].to_vec()
+        } else if STORE {
+            app.panel = Panel::Drives;
         } else {
             app.restart()
         }
@@ -578,6 +586,33 @@ impl App {
                 }
             }
             Msg::Detected(vols) => self.sync_mounts(vols),
+            #[cfg(all(target_os = "macos", feature = "mac-app-store"))]
+            Msg::ChooseFolders => {
+                let paths = platform::choose_folders();
+                let mut volumes = if self.demo {
+                    vec![]
+                } else {
+                    self.volumes.clone()
+                };
+                let before = volumes.len();
+                for path in paths {
+                    let Ok(volume) = files::custom_volume(&path) else {
+                        self.note = "Cannot access the selected folder".into();
+                        continue;
+                    };
+                    if volumes.iter().any(|v| {
+                        v.root.starts_with(&volume.root) || volume.root.starts_with(&v.root)
+                    }) {
+                        self.note = "Choose folders that do not overlap".into();
+                        continue;
+                    }
+                    volumes.push(volume);
+                }
+                if volumes.len() > before {
+                    self.panel = Panel::Explore;
+                    return self.update(Msg::Volumes(volumes));
+                }
+            }
             Msg::Refresh => {
                 if self.custom {
                     self.restart()
